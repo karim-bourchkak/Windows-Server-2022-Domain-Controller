@@ -1,0 +1,22 @@
+# Betriebssystem
+Thumbs.db
+desktop.ini
+.DS_Store
+
+# Protokolle und Berichte (enthalten Hostnamen und IP-Adressen)
+*.log
+C:\Logs\
+
+# VirtualBox
+*.vdi
+*.vbox
+*.vbox-prev
+Snapshots/
+
+# Editor
+.vscode/
+.idea/
+*.swp
+
+# PowerShell
+*.tmp
