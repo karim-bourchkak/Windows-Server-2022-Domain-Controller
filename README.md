@@ -80,7 +80,7 @@ Bedienung ausschließlich über `SConfig` und PowerShell.
 | Computername | `DC01` |
 | DNS-Domäne | `corp.local` |
 | NetBIOS-Name | `CORP` |
-| Funktionsebene | Windows Server 2016+ (`Win2022`) |
+| Funktionsebene | Windows Server 2016 (`Win2016`) |
 | Arbeitsspeicher | 2 GB |
 | Festplatte | 40 GB, dynamisch |
 
@@ -88,14 +88,21 @@ Bedienung ausschließlich über `SConfig` und PowerShell.
 
 | Parameter | Wert |
 |---|---|
-| IPv4-Adresse | `192.168.10.10/24` |
-| Standardgateway | `192.168.10.1` |
+| IPv4-Adresse | `192.168.1.18/24` |
+| Standardgateway | `192.168.1.1` |
 | DNS-Server | `127.0.0.1` (der DC selbst) |
-| Virtueller Adapter | `Ethernet`, NAT oder internes Netz |
+| Virtueller Adapter | `Ethernet`, VirtualBox-NAT |
 
 > **Wichtig:** Der Domänencontroller muss auf sich selbst als DNS-Server
 > zeigen. Zeigt er auf einen externen Resolver, findet er seine eigenen
 > SRV-Records nicht und die Domänenanmeldung schlägt fehl.
+
+> **Hinweis zur Laborumgebung:** Der Adapter läuft im VirtualBox-NAT-Modus,
+> die Adresse wurde statisch gesetzt (`DHCP = Disabled`, per
+> `Get-NetIPInterface` geprüft). Für einen Domänencontroller, der nur die
+> eigene Domäne auflösen muss, genügt das. Für Windows-Updates oder externe
+> Zeitsynchronisation wäre ein erreichbares Gateway nötig — das ist bewusst
+> nicht Teil dieses Projekts.
 
 ---
 
@@ -132,6 +139,14 @@ Der erste Domänencontroller einer Gesamtstruktur hält alle
 Emulator, Infrastructure Master). In einer Umgebung mit nur einem DC liegen
 alle fünf auf demselben Server — das ist zulässig, aber ein Single Point of
 Failure.
+
+### Funktionsebene: warum nicht „2022“?
+
+Windows Server 2022 führt **keine neue Gesamtstruktur- oder Domänenebene**
+ein. Die höchste verfügbare Ebene bleibt Windows Server 2016; `Win2022`
+existiert als Wert nicht (erst Windows Server 2025 ergänzt `Win2025`).
+Deshalb wird `Install-ADDSForest` mit `Win2016` aufgerufen — `Get-ADDomain`
+bestätigt anschließend `DomainMode = Windows2016Domain`.
 
 ### DSRM
 
@@ -174,8 +189,8 @@ Restart-Computer
 ### Schritt 4 — Netzwerk
 
 ```powershell
-New-NetIPAddress -InterfaceAlias 'Ethernet' -IPAddress 192.168.10.10 `
-    -PrefixLength 24 -DefaultGateway 192.168.10.1
+New-NetIPAddress -InterfaceAlias 'Ethernet' -IPAddress 192.168.1.18 `
+    -PrefixLength 24 -DefaultGateway 192.168.1.1
 Set-DnsClientServerAddress -InterfaceAlias 'Ethernet' -ServerAddresses 127.0.0.1
 ```
 
@@ -191,8 +206,8 @@ Install-WindowsFeature AD-Domain-Services -IncludeManagementTools
 Install-ADDSForest `
     -DomainName 'corp.local' `
     -DomainNetbiosName 'CORP' `
-    -ForestMode 'Win2022' `
-    -DomainMode 'Win2022' `
+    -ForestMode 'Win2016' `
+    -DomainMode 'Win2016' `
     -InstallDns:$true `
     -CreateDnsDelegation:$false `
     -DatabasePath 'C:\Windows\NTDS' `
@@ -218,7 +233,7 @@ ausstehenden Neustart und bricht mit einem klaren Hinweis ab — ein zweiter
 Lauf setzt an der richtigen Stelle fort.
 
 ```powershell
-# Standardwerte (DC01, corp.local, 192.168.10.10/24)
+# Standardwerte (DC01, corp.local, 192.168.1.18/24)
 .\Deploy-DomainController.ps1
 
 # abweichende Werte
@@ -264,23 +279,62 @@ innerhalb der Domäne stattfindet.
 
 *Abbildung 2: `SConfig`-Dashboard — Computername `DC01`, Domäne `corp.local`*
 
+### Netzwerkkonfiguration (statisch)
+
+![Statische IP](images/ip-konfiguration-statisch.png)
+
+*Abbildung 3: `DHCP = Disabled`, feste Adresse `192.168.1.18`, Gateway
+`192.168.1.1`, Computername `DC01`*
+
+### Dienste, Namensauflösung und Freigaben
+
+![Dienste und DNS](images/dienste-dns-sysvol.png)
+
+*Abbildung 4: `Get-Service` — NTDS, DNS und Netlogon laufen; `nslookup
+corp.local` liefert `192.168.1.18`; SYSVOL und NETLOGON sind freigegeben*
+
+### dcdiag
+
+![dcdiag](images/dcdiag-kerntests.png)
+
+*Abbildung 5: `dcdiag`-Kerntests — Connectivity, Advertising, Services und
+DnsBasic: alle `BESTANDEN`*
+
+Ein vollständiger Lauf `dcdiag /q` meldet zusätzlich einen Fehler im Test
+`SystemLog`:
+
+![dcdiag SystemLog](images/dcdiag-systemlog-hinweis.png)
+
+*Abbildung 6: `SystemLog`-Test — EventID 6008/41, „unexpected shutdown“*
+
+**Einordnung:** Die VM wurde während der Arbeit hart aus- und wieder
+eingeschaltet (VirtualBox-Snapshot `before-ad-expansion`). Windows
+protokolliert das als EventID 6008 („previous system shutdown was
+unexpected“) und 41. Der Test `SystemLog` wertet solche Ereignisse als
+Fehler, obwohl Active Directory davon nicht betroffen ist. Die AD-Kerntests
+bestehen unabhängig davon. Der Zustand ist damit erklärt, nicht behoben —
+ein sauberer Shutdown-Zyklus würde die Meldung aus dem Bewertungszeitraum
+entfernen; geprüft wurde das hier nicht.
+
 ### Testprotokoll
 
 | # | Testfall | Erwartet | Ergebnis | Status |
 |---|---|---|---|---|
 | T1 | Rolle AD-Domain-Services installieren | erfolgreich | Installation ohne Fehler | ✅ bestanden |
 | T2 | Gesamtstruktur `corp.local` erzeugen | Heraufstufung startet | Validierung erfolgreich, Warnung zur DNS-Delegation erwartet | ✅ bestanden |
-| T3 | Computername nach Neustart | `DC01` | `SConfig` zeigt `DC01` | ✅ bestanden |
-| T4 | Domäne aktiv | `corp.local` | `SConfig` zeigt `corp.local` | ✅ bestanden |
-| T5 | Dienste laufen | NTDS, DNS, Netlogon, KDC aktiv | — | ⏳ offen |
-| T6 | DNS-Auflösung der Domäne | `Resolve-DnsName corp.local` liefert A-Record | — | ⏳ offen |
-| T7 | `dcdiag`-Haupttests | keine Fehler | — | ⏳ offen |
-| T8 | Anmeldung als `CORP\Administrator` | erfolgreich | — | ⏳ offen |
+| T3 | Computername nach Neustart | `DC01` | `SConfig` und `$env:COMPUTERNAME` → `DC01` | ✅ bestanden |
+| T4 | Domäne aktiv | `corp.local` | `Get-ADDomain`: `DNSRoot = corp.local`, `NetBIOSName = CORP` | ✅ bestanden |
+| T5 | Dienste laufen | NTDS, DNS, Netlogon, KDC aktiv | alle vier `Running` | ✅ bestanden |
+| T6 | DNS-Server des DC | eigene Adresse | `DNS-Srv = 127.0.0.1` | ✅ bestanden |
+| T7 | DNS-Auflösung der Domäne | A-Record für `corp.local` | `nslookup` → `192.168.1.18` | ✅ bestanden |
+| T8 | SYSVOL/NETLOGON | beide freigegeben | `Get-SmbShare` listet beide | ✅ bestanden |
+| T9 | Anmeldung | `CORP\Administrator` | `whoami` → `corp\administrator` | ✅ bestanden |
+| T10 | `dcdiag`-Kerntests | keine Fehler | Connectivity, Advertising, Services, DnsBasic `BESTANDEN` | ✅ bestanden |
+| T11 | `dcdiag` SystemLog | keine Fehler | EventID 6008/41 nach unsauberem Ausschalten | ⚠️ erklärt |
 
-**Bewertung:** Die Bereitstellung selbst ist nachgewiesen (T1–T4). Die
-**Betriebsprüfung** (T5–T8) ist noch nicht dokumentiert; dafür liegt das
-Prüfskript bereit. Bis dahin gilt: Der Server ist eingerichtet, seine
-Gesundheit ist aber nicht belegt.
+**Bewertung:** Bereitstellung (T1–T4), Betrieb (T5–T9) und AD-Gesundheit
+(T10) sind belegt. Einzige Abweichung ist der `SystemLog`-Test (T11); die
+Ursache ist dokumentiert und betrifft Active Directory nicht.
 
 ---
 
@@ -293,14 +347,16 @@ Gesundheit ist aber nicht belegt.
 | Anmeldung `corp.local` schlägt fehl, `CORP\Administrator` funktioniert | DNS-Suffix oder SRV-Record fehlt |
 | Server startet nach der Heraufstufung nicht sauber | zu wenig RAM (unter 2 GB) oder zu kleine Systempartition |
 | `dcdiag` meldet Zeitfehler | Zeitsynchronisation zum externen NTP fehlt |
+| `dcdiag` meldet `SystemLog`-Fehler (EventID 6008/41) | VM wurde hart ausgeschaltet oder neu gestartet |
 | SYSVOL wird nicht freigegeben | DFS-Replikation noch nicht initialisiert, einige Minuten warten |
 
 **Merksätze:**
 
 - AD ohne DNS ist nicht möglich — DNS zuerst prüfen, dann AD.
 - Nach jeder Heraufstufung: **neu starten**, bevor der Status geprüft wird.
-- Ein Domänencontroller gehört **nicht** an ein NAT-Gateway, das die
-  Zeitsynchronisation verfälscht.
+- Ein Domänencontroller braucht eine **feste Adresse** und sich selbst als
+  DNS-Server; beides ist hier geprüft (`DHCP = Disabled`,
+  `DNS-Srv = 127.0.0.1`).
 
 ---
 
@@ -385,6 +441,10 @@ Systemstatussicherung, Monitoring.
 | `docs/Projektdokumentation.md` | Ausführliche Projektdokumentation |
 | `images/install-adds-forest-success.png` | Nachweis: Heraufstufung |
 | `images/sconfig-domain-verification.png` | Nachweis: Computername und Domäne |
+| `images/ip-konfiguration-statisch.png` | Nachweis: statische Adresse, `DHCP = Disabled` |
+| `images/dienste-dns-sysvol.png` | Nachweis: Dienste, DNS-Auflösung, Freigaben |
+| `images/dcdiag-kerntests.png` | Nachweis: `dcdiag`-Kerntests bestanden |
+| `images/dcdiag-systemlog-hinweis.png` | Nachweis: `SystemLog`-Meldung und Ursache |
 
 ---
 

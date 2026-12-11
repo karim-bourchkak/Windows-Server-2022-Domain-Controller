@@ -36,7 +36,7 @@ Verwaltungsaufwand, erschwerte Nachvollziehbarkeit bei Sicherheitsvorfällen.
 | Nr. | Anforderung | Umsetzung |
 |---|---|---|
 | A1 | Windows Server 2022 Core als virtueller Server | VirtualBox, 2 GB RAM, 40 GB |
-| A2 | Statische IP und DNS | `192.168.10.10/24`, DNS `127.0.0.1` |
+| A2 | Statische IP und DNS | `192.168.1.18/24`, DNS `127.0.0.1` |
 | A3 | Rolle AD-Domain-Services installieren | `Install-WindowsFeature` |
 | A4 | Neue Gesamtstruktur erzeugen | `Install-ADDSForest`, `corp.local`, NetBIOS `CORP` |
 | A5 | Server `DC01` in Betrieb nehmen | `Rename-Computer`, Neustart, `SConfig` |
@@ -59,10 +59,15 @@ Systemstatussicherung, Monitoring.
 | Computername | `DC01` |
 | DNS-Domäne | `corp.local` |
 | NetBIOS-Name | `CORP` |
-| IPv4 | `192.168.10.10/24` |
-| Gateway | `192.168.10.1` |
+| IPv4 | `192.168.1.18/24` |
+| Gateway | `192.168.1.1` |
 | DNS-Server | `127.0.0.1` |
-| Funktionsebene | `Win2022` |
+| Funktionsebene | `Win2016` |
+
+> **Zur Funktionsebene:** Windows Server 2022 kennt keine Ebene „2022“; die
+> höchste verfügbare Wald- und Domänenebene ist Windows Server 2016. Erst
+> Windows Server 2025 ergänzt `Win2025`. `Get-ADDomain` bestätigt
+> `DomainMode = Windows2016Domain`.
 
 ## 6. Zeitplanung
 
@@ -86,7 +91,7 @@ Systemstatussicherung, Monitoring.
 4. Statische IPv4-Adresse mit Gateway gesetzt, DNS auf `127.0.0.1`.
 5. Rolle `AD-Domain-Services` inklusive Verwaltungswerkzeugen installiert.
 6. `Install-ADDSForest` mit `corp.local`, NetBIOS `CORP`, Funktionsebene
-   `Win2022`, DNS integriert, Delegation deaktiviert ausgeführt.
+   `Win2016`, DNS integriert, Delegation deaktiviert ausgeführt.
 7. Neustart abgewartet, Anmeldung als `CORP\Administrator`.
 8. Status über `SConfig` geprüft.
 
@@ -101,16 +106,21 @@ Skripte:
 |---|---|---|---|---|
 | T1 | Rolleninstallation | erfolgreich | ohne Fehler | bestanden |
 | T2 | Heraufstufung | Validierung erfolgreich, Gesamtstruktur erstellt | Warnung zur DNS-Delegation (erwartet) | bestanden |
-| T3 | Computername | `DC01` | in `SConfig` bestätigt | bestanden |
-| T4 | Domäne | `corp.local` | in `SConfig` bestätigt | bestanden |
-| T5 | Dienste | NTDS, DNS, Netlogon, KDC aktiv | nicht dokumentiert | offen |
-| T6 | DNS-Auflösung | A-Record für `corp.local` | nicht dokumentiert | offen |
-| T7 | `dcdiag` | keine Fehler | nicht dokumentiert | offen |
-| T8 | Anmeldung | `CORP\Administrator` erfolgreich | nicht dokumentiert | offen |
+| T3 | Computername | `DC01` | `SConfig` und `$env:COMPUTERNAME` bestätigen `DC01` | bestanden |
+| T4 | Domäne | `corp.local` | `Get-ADDomain`: `DNSRoot = corp.local`, `NetBIOSName = CORP` | bestanden |
+| T5 | Dienste | NTDS, DNS, Netlogon, KDC aktiv | alle vier `Running` | bestanden |
+| T6 | DNS-Server des DC | eigene Adresse | `DNS-Srv = 127.0.0.1` | bestanden |
+| T7 | DNS-Auflösung | A-Record für `corp.local` | `nslookup` liefert `192.168.1.18` | bestanden |
+| T8 | Freigaben | SYSVOL und NETLOGON vorhanden | `Get-SmbShare` listet beide | bestanden |
+| T9 | Anmeldung | `CORP\Administrator` erfolgreich | `whoami` liefert `corp\administrator` | bestanden |
+| T10 | `dcdiag`-Kerntests | keine Fehler | Connectivity, Advertising, Services, DnsBasic `BESTANDEN` | bestanden |
+| T11 | `dcdiag` SystemLog | keine Fehler | EventID 6008/41 nach hartem Ausschalten der VM | erklärt, nicht behoben |
 
-**Bewertung:** Die Bereitstellung ist durch Screenshots belegt. Die
-Betriebsprüfung ist offen; das Prüfskript `Test-DomainController.ps1` liefert
-die dafür nötigen Nachweise.
+**Bewertung:** Bereitstellung, Betrieb und AD-Gesundheit sind belegt. Die
+einzige Abweichung ist der `SystemLog`-Test: Er bewertet Ereignisse im
+Systemprotokoll, und dort stehen die EventIDs 6008 und 41 aus dem
+Laborbetrieb (die VM wurde über VirtualBox hart aus- und eingeschaltet).
+Active Directory ist davon nicht betroffen; die vier Kerntests bestehen.
 
 ## 9. Fehlersuche
 
@@ -121,6 +131,7 @@ die dafür nötigen Nachweise.
 | Anmeldung mit UPN schlägt fehl | DNS-Suffix, SRV-Records | `Resolve-DnsName`, `dcdiag /test:dns` |
 | Server reagiert nach Neustart nicht | RAM, Festplattenplatz | mindestens 2 GB RAM, ausreichend Platz |
 | Zeitweite Fehler in `dcdiag` | Zeitsynchronisation | externen NTP konfigurieren |
+| `dcdiag` meldet `SystemLog`-Fehler | EventID 6008/41 im Systemprotokoll | Ursache ist ein hartes Ausschalten der VM, kein AD-Fehler; sauber herunterfahren |
 | SYSVOL nicht erreichbar | DFS-Replikation initialisiert noch | einige Minuten warten, Ereignisprotokoll prüfen |
 
 **Lehre aus der Umsetzung:** Die Warnung zur DNS-Delegation wirkt wie ein
