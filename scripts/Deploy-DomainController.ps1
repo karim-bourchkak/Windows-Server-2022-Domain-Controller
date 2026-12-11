@@ -27,13 +27,13 @@
     NetBIOS-Name der Domäne. Standard: CORP
 
 .PARAMETER IpAddress
-    Statische IPv4-Adresse des Servers. Standard: 192.168.10.10
+    Statische IPv4-Adresse des Servers. Standard: 192.168.1.18
 
 .PARAMETER PrefixLength
     Präfixlänge des Netzes. Standard: 24
 
 .PARAMETER DefaultGateway
-    Standardgateway. Standard: 192.168.10.1
+    Standardgateway. Standard: 192.168.1.1
 
 .PARAMETER InterfaceAlias
     Name des Netzwerkadapters. Standard: Ethernet
@@ -61,9 +61,9 @@ param(
     [string]$ComputerName     = 'DC01',
     [string]$DomainName       = 'corp.local',
     [string]$NetbiosName      = 'CORP',
-    [string]$IpAddress        = '192.168.10.10',
+    [string]$IpAddress        = '192.168.1.18',
     [byte]  $PrefixLength     = 24,
-    [string]$DefaultGateway   = '192.168.10.1',
+    [string]$DefaultGateway   = '192.168.1.1',
     [string]$InterfaceAlias   = 'Ethernet',
     [string]$LogPath          = 'C:\Logs\Deploy-DC01.log'
 )
@@ -194,8 +194,8 @@ try {
     $forestParams = @{
         DomainName                    = $DomainName
         DomainNetbiosName             = $NetbiosName
-        ForestMode                    = 'Win2022'
-        DomainMode                    = 'Win2022'
+        ForestMode                    = 'Win2016'
+        DomainMode                    = 'Win2016'
         InstallDns                    = $true
         CreateDnsDelegation           = $false
         DatabasePath                  = 'C:\Windows\NTDS'
