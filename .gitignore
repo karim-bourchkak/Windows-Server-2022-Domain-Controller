@@ -3,9 +3,8 @@ Thumbs.db
 desktop.ini
 .DS_Store
 
-# Protokolle und Berichte (enthalten Hostnamen und IP-Adressen)
+# Protokolle (enthalten Hostnamen und IP-Adressen)
 *.log
-C:\Logs\
 
 # VirtualBox
 *.vdi
