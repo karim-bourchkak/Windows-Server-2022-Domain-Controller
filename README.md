@@ -339,6 +339,9 @@ entfernen; geprüft wurde das hier nicht.
 (T10) sind belegt. Einzige Abweichung ist der `SystemLog`-Test (T11); die
 Ursache ist dokumentiert und betrifft Active Directory nicht.
 
+**CI-Prüfung:** GitHub Actions parst beide PowerShell-Skripte bei jedem Push.
+Der erste Lauf war erfolgreich (Lauf 49111715490).
+
 ---
 
 ## 7. Typische Fehler und Hinweise
