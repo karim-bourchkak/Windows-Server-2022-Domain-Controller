@@ -1,5 +1,7 @@
 # Windows Server 2022 Core als Active-Directory-Domänencontroller
 
+[![CI](https://github.com/karim-bourchkak/Windows-Server-2022-Domain-Controller/actions/workflows/ci.yml/badge.svg)](https://github.com/karim-bourchkak/Windows-Server-2022-Domain-Controller/actions/workflows/ci.yml)
+
 Bereitstellung eines **Windows Server 2022 (Server Core)** als erster
 Domänencontroller einer neuen Active-Directory-Gesamtstruktur in VirtualBox:
 Rolle installieren, Gesamtstruktur `corp.local` erzeugen, Inbetriebnahme
@@ -11,6 +13,7 @@ verifizieren.
 | **Umgebung** | Oracle VirtualBox, Windows Server 2022 (Server Core) |
 | **Themen** | Active Directory DS, DNS, Server Core, PowerShell, DSRM |
 | **Bezug** | Fachinformatiker für Systemintegration |
+| **CI** | GitHub Actions: PowerShell-Syntaxprüfung beider Skripte |
 
 ---
 

@@ -1,0 +1,41 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  powershell-syntax:
+    name: PowerShell-Syntaxprüfung
+    runs-on: windows-latest
+
+    steps:
+      - name: Repository auschecken
+        uses: actions/checkout@v4
+
+      - name: Skripte parsen
+        shell: pwsh
+        run: |
+          $failed = $false
+          Get-ChildItem -Path scripts -Filter *.ps1 | ForEach-Object {
+            $tokens = $null
+            $parseErrors = $null
+            [void][System.Management.Automation.Language.Parser]::ParseFile(
+              $_.FullName, [ref]$tokens, [ref]$parseErrors
+            )
+            if (@($parseErrors).Count -gt 0) {
+              $failed = $true
+              Write-Host "::error file=$($_.FullName)::$(@($parseErrors).Count) Syntaxfehler"
+              foreach ($errorItem in $parseErrors) {
+                Write-Host "  Zeile $($errorItem.Extent.StartLineNumber): $($errorItem.Message)"
+              }
+            } else {
+              Write-Host "OK: $($_.Name)"
+            }
+          }
+          if ($failed) { exit 1 }
