@@ -48,9 +48,10 @@ Verwaltungsaufwand, erschwerte Nachvollziehbarkeit bei Sicherheitsvorfällen.
 Rolleninstallation, Heraufstufung, Statusprüfung, Bereitstellungs- und
 Prüfskript.
 
-**Nicht enthalten:** zweiter Domänencontroller, Organisationseinheiten,
-Gruppenrichtlinien, DHCP, Dateidienste, Zertifikatsdienste,
-Systemstatussicherung, Monitoring.
+**Nicht enthalten:** zweiter Domänencontroller, DHCP, Dateidienste,
+Zertifikatsdienste, Monitoring. Für Organisationseinheiten, Gruppenrichtlinien
+und Systemstatussicherung liegen Skripte bereit, die aber noch nicht auf der
+Labor-VM ausgeführt wurden; sie zählen deshalb nicht als umgesetzt.
 
 ## 5. Netzplan
 
@@ -97,8 +98,17 @@ Systemstatussicherung, Monitoring.
 
 Skripte:
 
-- `../scripts/Deploy-DomainController.ps1`
-- `../scripts/Test-DomainController.ps1`
+- `../scripts/Deploy-DomainController.ps1` (ausgeführt)
+- `../scripts/Test-DomainController.ps1` (ausgeführt)
+- `../scripts/New-OrganisationStructure.ps1` (vorbereitet, nicht ausgeführt)
+- `../scripts/New-SecurityPolicies.ps1` (vorbereitet, nicht ausgeführt)
+- `../scripts/Backup-SystemState.ps1` (vorbereitet, nicht ausgeführt)
+
+Die drei vorbereiteten Skripte sind idempotent und mit Kommentarhilfe
+dokumentiert. Sie wurden bisher nur syntaktisch geprüft. Ein Lauf auf dem
+Domänencontroller, `gpresult`, `Get-ADFineGrainedPasswordPolicy` und ein
+Restore-Test der Systemstatussicherung stehen noch aus und werden hier nicht
+als Ergebnis behauptet.
 
 ## 8. Testprotokoll
 
@@ -159,9 +169,9 @@ Skript, keine Klartextkennwörter im Repository, wiederholbare Bereitstellung.
 |---|---|---|
 | Nur ein Domänencontroller | Totalausfall der Domänenanmeldung | zweiter DC mit DNS |
 | Domäne `corp.local` | Kollision mit mDNS möglich | Subdomäne einer eigenen Domain |
-| Keine OUs / GPOs | keine einheitlichen Richtlinien | OU-Struktur und GPOs aufbauen |
+| Keine OUs / GPOs | keine einheitlichen Richtlinien | Skripte vorhanden, Ausführung und `gpresult`-Nachweis fehlen |
 | Kein LAPS | lokale Administratorkennwörter statisch | LAPS einführen |
-| Keine Systemsicherung | Datenverlust bei Defekt | Systemstatussicherung |
+| Keine Systemsicherung | Datenverlust bei Defekt | Sicherungsskript vorhanden, Lauf und Restore fehlen |
 | Kein Monitoring | Ausfall unbemerkt | Überwachung von NTDS, DNS, Netlogon |
 
 ## 12. Fazit und Reflexion
@@ -183,8 +193,9 @@ Domänencontroller und DNS-Server.
 - Einrichtung und Nachweis sind zwei verschiedene Dinge.
 - Grenzen zu dokumentieren erhöht die Glaubwürdigkeit der Arbeit.
 
-**Verbesserungspotenzial:** zweiter DC, OUs und GPOs, LAPS,
-Systemstatussicherung, Monitoring, externe Zeitsynchronisation.
+**Verbesserungspotenzial:** zweiter DC, Ausführung der vorbereiteten OU-/GPO-
+und Backup-Skripte mit echtem Nachweis, LAPS, Monitoring, externe
+Zeitsynchronisation.
 
 ## 13. Quellen
 

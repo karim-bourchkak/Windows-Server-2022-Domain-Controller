@@ -13,7 +13,7 @@ verifizieren.
 | **Umgebung** | Oracle VirtualBox, Windows Server 2022 (Server Core) |
 | **Themen** | Active Directory DS, DNS, Server Core, PowerShell, DSRM |
 | **Bezug** | Fachinformatiker für Systemintegration |
-| **CI** | GitHub Actions: PowerShell-Syntaxprüfung beider Skripte |
+| **CI** | GitHub Actions: PowerShell-Syntaxprüfung aller Skripte |
 
 ---
 
@@ -253,6 +253,35 @@ Das Skript ändert nichts. Es prüft Computername, Domänenrolle, Dienste
 Domänenmodus, DNS-Auflösung, SYSVOL-/NETLOGON-Freigaben und die
 `dcdiag`-Haupttests — und schreibt einen Bericht nach `C:\Logs`.
 
+### Vorbereitete Erweiterungen: OUs, GPOs und Backup
+
+Drei weitere Skripte sind vorhanden, aber **noch nicht auf der Labor-VM
+ausgeführt**. Sie sind konservativ und idempotent geschrieben und werden in der
+CI nur syntaktisch geprüft. Ergebnisse oder Screenshots gibt es dafür bewusst
+nicht; sie würden eine Ausführung vortäuschen.
+
+| Skript | Zweck | Stand |
+|---|---|---|
+| [`scripts/New-OrganisationStructure.ps1`](scripts/New-OrganisationStructure.ps1) | OU-Baum `Corp` mit Benutzer-, Computer-, Gruppen- und Servicekonten-OUs, vier Sicherheitsgruppen | vorbereitet, nicht ausgeführt |
+| [`scripts/New-SecurityPolicies.ps1`](scripts/New-SecurityPolicies.ps1) | GPOs für Bildschirmsperre (15 min), SMB-Signatur und RDP-Leerlaufzeitlimit; FGPP für `GG-IT-Admin` (16 Zeichen, 24 Verläufe, Sperre nach 5 Versuchen) | vorbereitet, nicht ausgeführt |
+| [`scripts/Backup-SystemState.ps1`](scripts/Backup-SystemState.ps1) | Systemstatussicherung per `wbadmin`, Protokoll, optional tägliche Aufgabe als SYSTEM | vorbereitet, nicht ausgeführt |
+
+```powershell
+# 1) Struktur (unterstützt -WhatIf)
+.\New-OrganisationStructure.ps1
+
+# 2) GPOs und FGPP (setzt die OUs aus Schritt 1 voraus)
+.\New-SecurityPolicies.ps1
+
+# 3) Systemstatus sichern
+.\Backup-SystemState.ps1 -BackupTarget D:\Backup
+```
+
+**Was für einen echten Nachweis noch fehlt:** Ausführung auf dem DC, Prüfung mit
+`Get-ADOrganizationalUnit`, `Get-GPO -All`, `gpresult /h`, `Get-ADFineGrainedPasswordPolicy`
+sowie ein dokumentierter Restore-Test der Systemstatussicherung. Bis dahin
+bleiben T1–T11 die einzigen belegten Testfälle.
+
 ---
 
 ## 6. Verifikation und Testprotokoll
@@ -339,8 +368,9 @@ entfernen; geprüft wurde das hier nicht.
 (T10) sind belegt. Einzige Abweichung ist der `SystemLog`-Test (T11); die
 Ursache ist dokumentiert und betrifft Active Directory nicht.
 
-**CI-Prüfung:** GitHub Actions parst beide PowerShell-Skripte bei jedem Push.
-Der erste Lauf war erfolgreich (Lauf 49111715490).
+**CI-Prüfung:** GitHub Actions parst alle fünf PowerShell-Skripte bei jedem
+Push. Der Lauf für Bereitstellung und Prüfskript war erfolgreich (Lauf
+49111715490); die drei vorbereiteten Skripte werden seit dem 14.12. mitgeparst.
 
 ---
 
@@ -382,10 +412,10 @@ Der erste Lauf war erfolgreich (Lauf 49111715490).
 | Nur ein DC | kein Ausfallschutz, alle FSMO-Rollen auf einem Server |
 | Domäne `corp.local` | `.local` kollidiert mit mDNS (Bonjour/Avahi) und ist für Produktion nicht empfehlenswert |
 | Keine DNS-Delegation | Namensauflösung nur innerhalb der Domäne |
-| Keine OUs, keine GPOs | keine Rechte- oder Richtlinienstruktur |
-| Keine Backup-Strategie | Systemstatussicherung fehlt |
+| OUs und GPOs | Skripte vorbereitet, aber nicht auf der VM ausgeführt — kein belegter Zustand |
+| Keine Backup-Strategie | Sicherungsskript vorhanden, aber weder Lauf noch Restore getestet |
 | Kein Monitoring | Ausfall wird nicht automatisch erkannt |
-| Keine Härtung | kein LAPS, keine Fine-Grained Password Policies, kein Tiering |
+| Keine Härtung | Skript für FGPP vorhanden; LAPS und Tiering fehlen |
 
 > **Zur Domäne `corp.local`:** Für ein Labor ist der Name üblich und
 > funktioniert. In Produktion verwendet man eine **Subdomäne einer eigenen,
@@ -401,10 +431,9 @@ Der erste Lauf war erfolgreich (Lauf 49111715490).
 | Maßnahme | Nutzen |
 |---|---|
 | Zweiter DC + DNS | Ausfallsicherheit, Replikation |
-| OUs nach Abteilungen | delegierte Administration |
-| Gruppenrichtlinien (Passwort, Bildschirmsperre, Laufwerke) | einheitliche Konfiguration |
+| Ausführung der vorbereiteten OU-/GPO-Skripte | belegte delegierte Administration statt nur Skript |
 | LAPS | lokale Administratorkennwörter zufällig und verwaltet |
-| Systemstatussicherung | Wiederherstellung nach Datenverlust |
+| Getestete Systemstatussicherung | Wiederherstellung nach Datenverlust nachweisen |
 | Zeitsynchronisation auf externen NTP | korrekte Kerberos-Tickets |
 | Monitoring (z. B. Zabbix, Prometheus) | Ausfälle früh erkennen |
 | DHCP mit AD-Autorisierung | zentrale IP-Verwaltung ohne rogue DHCP |
@@ -444,6 +473,9 @@ Systemstatussicherung, Monitoring.
 |---|---|
 | `scripts/Deploy-DomainController.ps1` | Wiederholbare Bereitstellung des DC |
 | `scripts/Test-DomainController.ps1` | Read-only-Prüfung und Bericht |
+| `scripts/New-OrganisationStructure.ps1` | OU-Baum und Beispielgruppen (vorbereitet) |
+| `scripts/New-SecurityPolicies.ps1` | GPOs und FGPP (vorbereitet) |
+| `scripts/Backup-SystemState.ps1` | Systemstatussicherung per `wbadmin` (vorbereitet) |
 | `docs/Projektdokumentation.md` | Ausführliche Projektdokumentation |
 | `images/install-adds-forest-success.png` | Nachweis: Heraufstufung |
 | `images/sconfig-domain-verification.png` | Nachweis: Computername und Domäne |
