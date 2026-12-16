@@ -119,7 +119,7 @@ Invoke-Check 'Freigaben' {
 }
 
 Invoke-Check 'dcdiag (Haupttests)' {
-    $dcdiag = & dcdiag.exe /test:Connectivity,Advertising,Services,DnsBasic /q 2>&1
+    $dcdiag = & dcdiag.exe /q 2>&1
     if ([string]::IsNullOrWhiteSpace(($dcdiag | Out-String))) {
         Add-Line 'Alle Haupttests bestanden (keine Fehlerausgabe).'
     }

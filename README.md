@@ -253,18 +253,18 @@ Das Skript ändert nichts. Es prüft Computername, Domänenrolle, Dienste
 Domänenmodus, DNS-Auflösung, SYSVOL-/NETLOGON-Freigaben und die
 `dcdiag`-Haupttests — und schreibt einen Bericht nach `C:\Logs`.
 
-### Vorbereitete Erweiterungen: OUs, GPOs und Backup
+### Real ausgeführte Erweiterungen: OUs, GPOs und Backup
 
-Drei weitere Skripte sind vorhanden, aber **noch nicht auf der Labor-VM
-ausgeführt**. Sie sind konservativ und idempotent geschrieben und werden in der
-CI nur syntaktisch geprüft. Ergebnisse oder Screenshots gibt es dafür bewusst
-nicht; sie würden eine Ausführung vortäuschen.
+Die drei Erweiterungsskripte wurden auf dem Domänencontroller `DC01`
+ausgeführt. Die Nachweise liegen als Logs auf der VM und sind in
+[`docs/Projektdokumentation.md`](docs/Projektdokumentation.md#81-real-ausgeführte-erweiterungen)
+zusammengefasst.
 
-| Skript | Zweck | Stand |
+| Skript | Zweck | Nachweis |
 |---|---|---|
-| [`scripts/New-OrganisationStructure.ps1`](scripts/New-OrganisationStructure.ps1) | OU-Baum `Corp` mit Benutzer-, Computer-, Gruppen- und Servicekonten-OUs, vier Sicherheitsgruppen | vorbereitet, nicht ausgeführt |
-| [`scripts/New-SecurityPolicies.ps1`](scripts/New-SecurityPolicies.ps1) | GPOs für Bildschirmsperre (15 min), SMB-Signatur und RDP-Leerlaufzeitlimit; FGPP für `GG-IT-Admin` (16 Zeichen, 24 Verläufe, Sperre nach 5 Versuchen) | vorbereitet, nicht ausgeführt |
-| [`scripts/Backup-SystemState.ps1`](scripts/Backup-SystemState.ps1) | Systemstatussicherung per `wbadmin`, Protokoll, optional tägliche Aufgabe als SYSTEM | vorbereitet, nicht ausgeführt |
+| [`scripts/New-OrganisationStructure.ps1`](scripts/New-OrganisationStructure.ps1) | OU-Baum `Corp` mit Benutzer-, Computer-, Gruppen- und Servicekonten-OUs, vier Sicherheitsgruppen | `C:\Logs\ou3.log` |
+| [`scripts/New-SecurityPolicies.ps1`](scripts/New-SecurityPolicies.ps1) | GPOs für Bildschirmsperre (15 min), SMB-Signatur und RDP-Leerlaufzeitlimit; FGPP für `GG-IT-Admin` | `C:\Logs\gpo3.log`, `C:\Logs\gpo5.log` |
+| [`scripts/Backup-SystemState.ps1`](scripts/Backup-SystemState.ps1) | Systemstatussicherung per `wbadmin` auf `E:\Backup` | `E:\Backup\systemstate-backup.log`, `E:\Backup\WindowsImageBackup\DC01` |
 
 ```powershell
 # 1) Struktur (unterstützt -WhatIf)
@@ -273,14 +273,12 @@ nicht; sie würden eine Ausführung vortäuschen.
 # 2) GPOs und FGPP (setzt die OUs aus Schritt 1 voraus)
 .\New-SecurityPolicies.ps1
 
-# 3) Systemstatus sichern
-.\Backup-SystemState.ps1 -BackupTarget D:\Backup
+# 3) Systemstatus sichern (Volume-Root, kein Ordner; D: ist das CD-ROM-Laufwerk)
+.\Backup-SystemState.ps1 -BackupTarget E:\Backup
 ```
 
-**Was für einen echten Nachweis noch fehlt:** Ausführung auf dem DC, Prüfung mit
-`Get-ADOrganizationalUnit`, `Get-GPO -All`, `gpresult /h`, `Get-ADFineGrainedPasswordPolicy`
-sowie ein dokumentierter Restore-Test der Systemstatussicherung. Bis dahin
-bleiben T1–T11 die einzigen belegten Testfälle.
+**Weiter offen:** `gpresult /h` für ein Benutzerkonto und ein Restore-Test der
+Systemstatussicherung. Beides ist nicht durchgeführt und wird nicht behauptet.
 
 ---
 
@@ -363,14 +361,19 @@ entfernen; geprüft wurde das hier nicht.
 | T9 | Anmeldung | `CORP\Administrator` | `whoami` → `corp\administrator` | ✅ bestanden |
 | T10 | `dcdiag`-Kerntests | keine Fehler | Connectivity, Advertising, Services, DnsBasic `BESTANDEN` | ✅ bestanden |
 | T11 | `dcdiag` SystemLog | keine Fehler | EventID 6008/41 nach unsauberem Ausschalten | ⚠️ erklärt |
+| T12 | OU-Struktur | OU-Baum und Gruppen | `ou3.log`: 8 OUs, 4 Gruppen | ✅ bestanden |
+| T13 | GPOs | drei GPOs und Verknüpfungen | `gpo3.log`: alle vorhanden | ✅ bestanden |
+| T14 | FGPP | `FGPP-IT-Admin` | `gpo5.log`: angelegt und zugewiesen | ✅ bestanden |
+| T15 | Systemstatussicherung | Sicherung auf `E:\Backup` | Exit-Code 0, Version `12/17/2026-00:05`, Restore offen | ✅ bestanden |
 
-**Bewertung:** Bereitstellung (T1–T4), Betrieb (T5–T9) und AD-Gesundheit
-(T10) sind belegt. Einzige Abweichung ist der `SystemLog`-Test (T11); die
-Ursache ist dokumentiert und betrifft Active Directory nicht.
+**Bewertung:** Bereitstellung (T1–T4), Betrieb (T5–T9), AD-Gesundheit (T10)
+und die Erweiterungen (T12–T15) sind belegt. Einzige Abweichung ist der
+`SystemLog`-Test (T11); die Ursache ist dokumentiert und betrifft Active
+Directory nicht.
 
 **CI-Prüfung:** GitHub Actions parst alle fünf PowerShell-Skripte bei jedem
 Push. Der Lauf für Bereitstellung und Prüfskript war erfolgreich (Lauf
-49111715490); die drei vorbereiteten Skripte werden seit dem 14.12. mitgeparst.
+49111715490); die Erweiterungsskripte werden seit dem 14.12. mitgeparst.
 
 ---
 
@@ -412,10 +415,10 @@ Push. Der Lauf für Bereitstellung und Prüfskript war erfolgreich (Lauf
 | Nur ein DC | kein Ausfallschutz, alle FSMO-Rollen auf einem Server |
 | Domäne `corp.local` | `.local` kollidiert mit mDNS (Bonjour/Avahi) und ist für Produktion nicht empfehlenswert |
 | Keine DNS-Delegation | Namensauflösung nur innerhalb der Domäne |
-| OUs und GPOs | Skripte vorbereitet, aber nicht auf der VM ausgeführt — kein belegter Zustand |
-| Keine Backup-Strategie | Sicherungsskript vorhanden, aber weder Lauf noch Restore getestet |
+| GPO-Wirkung ungeprüft | GPOs und FGPP sind angelegt; `gpresult /h` für ein Konto fehlt |
+| Keine getestete Wiederherstellung | Sicherung erstellt, Restore nicht geübt |
 | Kein Monitoring | Ausfall wird nicht automatisch erkannt |
-| Keine Härtung | Skript für FGPP vorhanden; LAPS und Tiering fehlen |
+| Kein LAPS / Tiering | FGPP ist umgesetzt, lokale Admin-Kennwörter bleiben statisch |
 
 > **Zur Domäne `corp.local`:** Für ein Labor ist der Name üblich und
 > funktioniert. In Produktion verwendet man eine **Subdomäne einer eigenen,
@@ -431,9 +434,9 @@ Push. Der Lauf für Bereitstellung und Prüfskript war erfolgreich (Lauf
 | Maßnahme | Nutzen |
 |---|---|
 | Zweiter DC + DNS | Ausfallsicherheit, Replikation |
-| Ausführung der vorbereiteten OU-/GPO-Skripte | belegte delegierte Administration statt nur Skript |
+| `gpresult /h` für Beispielbenutzer | nachweisbare Wirkung der GPOs auf ein Konto |
 | LAPS | lokale Administratorkennwörter zufällig und verwaltet |
-| Getestete Systemstatussicherung | Wiederherstellung nach Datenverlust nachweisen |
+| Restore-Test der Systemstatussicherung | Wiederherstellung nach Datenverlust nachweisen |
 | Zeitsynchronisation auf externen NTP | korrekte Kerberos-Tickets |
 | Monitoring (z. B. Zabbix, Prometheus) | Ausfälle früh erkennen |
 | DHCP mit AD-Autorisierung | zentrale IP-Verwaltung ohne rogue DHCP |
@@ -462,8 +465,8 @@ wurde nicht als Fehler fehlinterpretiert.
   belegen einen gesunden Domänencontroller.
 - Grenzen offen zu benennen ist Teil der Dokumentation, nicht ihr Gegenteil.
 
-**Verbesserungspotenzial:** zweiter DC, OUs und GPOs, LAPS,
-Systemstatussicherung, Monitoring.
+**Verbesserungspotenzial:** zweiter DC, Restore-Test, `gpresult`-Nachweis,
+LAPS, Monitoring.
 
 ---
 
@@ -473,9 +476,9 @@ Systemstatussicherung, Monitoring.
 |---|---|
 | `scripts/Deploy-DomainController.ps1` | Wiederholbare Bereitstellung des DC |
 | `scripts/Test-DomainController.ps1` | Read-only-Prüfung und Bericht |
-| `scripts/New-OrganisationStructure.ps1` | OU-Baum und Beispielgruppen (vorbereitet) |
-| `scripts/New-SecurityPolicies.ps1` | GPOs und FGPP (vorbereitet) |
-| `scripts/Backup-SystemState.ps1` | Systemstatussicherung per `wbadmin` (vorbereitet) |
+| `scripts/New-OrganisationStructure.ps1` | OU-Baum und Beispielgruppen (ausgeführt) |
+| `scripts/New-SecurityPolicies.ps1` | GPOs und FGPP (ausgeführt) |
+| `scripts/Backup-SystemState.ps1` | Systemstatussicherung per `wbadmin` (ausgeführt) |
 | `docs/Projektdokumentation.md` | Ausführliche Projektdokumentation |
 | `images/install-adds-forest-success.png` | Nachweis: Heraufstufung |
 | `images/sconfig-domain-verification.png` | Nachweis: Computername und Domäne |

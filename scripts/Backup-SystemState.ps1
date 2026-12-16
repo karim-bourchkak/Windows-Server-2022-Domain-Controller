@@ -12,13 +12,14 @@
     Registry, COM+-Datenbank und Startdateien. Eine Sicherung ersetzt keine
     regelmäßige Wiederherstellungsübung.
 
-    STATUS: Dieses Skript ist vorbereitet, aber noch nicht auf der Labor-VM
-    ausgeführt. Es wurde bisher nur syntaktisch geprüft (CI). Ein echter
-    Backup- und Restore-Test steht aus und wird hier auch nicht behauptet.
+    STATUS: Auf der Labor-VM DC01 ausgeführt. Die Sicherung wurde unter
+    E:\Backup angelegt (WindowsImageBackup\DC01 mit VHDX und Katalog).
+    Ein Wiederherstellungstest wurde nicht durchgeführt und wird nicht behauptet.
 
 .PARAMETER BackupTarget
-    Lokaler Pfad oder UNC-Pfad für die Sicherung, z. B. D:\Backup oder
-    \\nas01\backup\dc01. Der Pfad muss beschreibbar sein.
+    Lokales Volume-Root oder UNC-Pfad für die Sicherung, z. B. E:\Backup
+    oder \\nas01\backup\dc01. Der Pfad muss beschreibbar sein; wbadmin
+    erwartet bei lokalen Zielen das Volume-Root (E:), nicht einen Ordner.
 
 .PARAMETER RegisterSchedule
     Registriert eine tägliche Aufgabe "SystemStateBackup" als SYSTEM.
@@ -27,7 +28,7 @@
     Uhrzeit für die geplante Aufgabe, Standard 02:30.
 
 .EXAMPLE
-    .\Backup-SystemState.ps1 -BackupTarget D:\Backup
+    .\Backup-SystemState.ps1 -BackupTarget E:\Backup
 
 .EXAMPLE
     .\Backup-SystemState.ps1 -BackupTarget \\nas01\backup\dc01 -RegisterSchedule -DailyAt 03:00
@@ -84,7 +85,13 @@ if (-not (Test-Path -LiteralPath $BackupTarget)) {
 }
 
 $script:LogFile = Join-Path $BackupTarget 'systemstate-backup.log'
-Write-Log "Ziel: $BackupTarget"
+# wbadmin erwartet als -backupTarget ein Volume-Root (z. B. E:), nicht einen Ordner.
+if ($BackupTarget -match '^([A-Za-z]:)\\') {
+    $wbTarget = $Matches[1]
+} else {
+    $wbTarget = $BackupTarget
+}
+Write-Log "Ziel: $BackupTarget (wbadmin-Volume: $wbTarget)"
 Write-Log "Computer: $env:COMPUTERNAME, Betriebssystem: $($os.Caption)"
 
 # Freier Speicher auf dem Ziellaufwerk (nur bei lokalem Laufwerk prüfbar).
@@ -110,7 +117,7 @@ if (-not (Get-Command wbadmin.exe -ErrorAction SilentlyContinue)) {
 
 # --- Sicherung ausführen --------------------------------------------------
 Write-Log 'Starte Systemstatus-Sicherung (wbadmin).'
-$arguments = @('start', 'systemstatebackup', "-backupTarget:$BackupTarget", '-quiet')
+$arguments = @('start', 'systemstatebackup', "-backupTarget:$wbTarget", '-quiet')
 $process = Start-Process -FilePath 'wbadmin.exe' -ArgumentList $arguments -Wait -PassThru -NoNewWindow
 
 if ($process.ExitCode -ne 0) {
@@ -121,7 +128,7 @@ Write-Log 'Systemstatus-Sicherung erfolgreich beendet (Exit-Code 0).'
 
 # --- Vorhandene Sicherungen anzeigen -------------------------------------
 Write-Log 'Vorhandene Sicherungsversionen:'
-& wbadmin.exe get versions "-backupTarget:$BackupTarget" | ForEach-Object {
+& wbadmin.exe get versions "-backupTarget:$wbTarget" | ForEach-Object {
     Write-Log $_
 }
 

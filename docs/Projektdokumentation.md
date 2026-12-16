@@ -46,12 +46,12 @@ Verwaltungsaufwand, erschwerte Nachvollziehbarkeit bei Sicherheitsvorfällen.
 
 **Enthalten:** virtuelle Maschine, Server-Core-Installation, Netzwerk,
 Rolleninstallation, Heraufstufung, Statusprüfung, Bereitstellungs- und
-Prüfskript.
+Prüfskript sowie real ausgeführte OU-, GPO- und Backup-Skripte.
 
 **Nicht enthalten:** zweiter Domänencontroller, DHCP, Dateidienste,
-Zertifikatsdienste, Monitoring. Für Organisationseinheiten, Gruppenrichtlinien
-und Systemstatussicherung liegen Skripte bereit, die aber noch nicht auf der
-Labor-VM ausgeführt wurden; sie zählen deshalb nicht als umgesetzt.
+Zertifikatsdienste, Monitoring. Ein Wiederherstellungstest der
+Systemstatussicherung und ein `gpresult`-Nachweis für die GPO-Wirkung auf ein
+konkretes Benutzerkonto wurden nicht durchgeführt.
 
 ## 5. Netzplan
 
@@ -99,16 +99,20 @@ Labor-VM ausgeführt wurden; sie zählen deshalb nicht als umgesetzt.
 Skripte:
 
 - `../scripts/Deploy-DomainController.ps1` (ausgeführt)
-- `../scripts/Test-DomainController.ps1` (ausgeführt)
-- `../scripts/New-OrganisationStructure.ps1` (vorbereitet, nicht ausgeführt)
-- `../scripts/New-SecurityPolicies.ps1` (vorbereitet, nicht ausgeführt)
-- `../scripts/Backup-SystemState.ps1` (vorbereitet, nicht ausgeführt)
+- `../scripts/Test-DomainController.ps1` (ausgeführt, `C:\Logs\dc-test3.txt`)
+- `../scripts/New-OrganisationStructure.ps1` (ausgeführt, `C:\Logs\ou3.log`)
+- `../scripts/New-SecurityPolicies.ps1` (ausgeführt, `C:\Logs\gpo3.log`, `C:\Logs\gpo5.log`)
+- `../scripts/Backup-SystemState.ps1` (ausgeführt, Ziel `E:\Backup`)
 
-Die drei vorbereiteten Skripte sind idempotent und mit Kommentarhilfe
-dokumentiert. Sie wurden bisher nur syntaktisch geprüft. Ein Lauf auf dem
-Domänencontroller, `gpresult`, `Get-ADFineGrainedPasswordPolicy` und ein
-Restore-Test der Systemstatussicherung stehen noch aus und werden hier nicht
-als Ergebnis behauptet.
+Die drei Erweiterungsskripte sind idempotent. Beim realen Lauf traten vier
+Fehler auf, die behoben und erneut geprüft wurden: `Get-ADOrganizationalUnit`
+mit `-Identity` statt `-Filter`, `Get-ADObject` statt
+`Get-ADFineGrainedPasswordPolicy`, `dcdiag /test:` mit ungültigem Testnamen
+sowie `wbadmin -backupTarget` mit einem Ordner statt dem Volume-Root `E:`.
+Die FGPP wurde nach zwei weiteren Korrekturen (`-Filter` beim Lesen,
+`msDS-PSOAppliesTo` per `Set-ADFineGrainedPasswordPolicy`) erfolgreich angelegt.
+Ein Restore-Test sowie ein `gpresult`-Nachweis stehen aus und werden nicht
+behauptet.
 
 ## 8. Testprotokoll
 
@@ -125,12 +129,53 @@ als Ergebnis behauptet.
 | T9 | Anmeldung | `CORP\Administrator` erfolgreich | `whoami` liefert `corp\administrator` | bestanden |
 | T10 | `dcdiag`-Kerntests | keine Fehler | Connectivity, Advertising, Services, DnsBasic `BESTANDEN` | bestanden |
 | T11 | `dcdiag` SystemLog | keine Fehler | EventID 6008/41 nach hartem Ausschalten der VM | erklärt, nicht behoben |
+| T12 | OU-Struktur | OU-Baum und vier Gruppen vorhanden | `ou3.log`: 8 OUs und 4 Sicherheitsgruppen `vorhanden` | bestanden |
+| T13 | GPOs und Verknüpfungen | drei GPOs, drei Verknüpfungen | `gpo3.log`: alle GPOs und Links `vorhanden`/`verknüpft` | bestanden |
+| T14 | FGPP | `FGPP-IT-Admin` angelegt | `gpo5.log`: `angelegt: FGPP-IT-Admin` | bestanden |
+| T15 | Systemstatussicherung | Sicherung auf `E:\Backup` | Exit-Code 0, Version `12/17/2026-00:05`, `Can recover: ... System State` | bestanden, Restore offen |
 
-**Bewertung:** Bereitstellung, Betrieb und AD-Gesundheit sind belegt. Die
-einzige Abweichung ist der `SystemLog`-Test: Er bewertet Ereignisse im
-Systemprotokoll, und dort stehen die EventIDs 6008 und 41 aus dem
-Laborbetrieb (die VM wurde über VirtualBox hart aus- und eingeschaltet).
+**Bewertung:** Bereitstellung, Betrieb, AD-Gesundheit und die Erweiterungen
+sind belegt. Die einzige Abweichung ist der `SystemLog`-Test: Er bewertet
+Ereignisse im Systemprotokoll, und dort stehen die EventIDs 6008 und 41 aus
+dem Laborbetrieb (die VM wurde über VirtualBox hart aus- und eingeschaltet).
 Active Directory ist davon nicht betroffen; die vier Kerntests bestehen.
+
+### 8.1 Real ausgeführte Erweiterungen
+
+Nachweise auf der Labor-VM `DC01`:
+
+- `C:\Logs\ou3.log`: OU-Baum `Corp` mit `Benutzer`, `Computer`, `Gruppen`,
+  `Servicekonten` und den Unter-OUs `IT`, `Vertrieb`, `Verwaltung`,
+  `Clients`, `Server` sowie den Gruppen `GG-IT-Admin`, `GG-Vertrieb`,
+  `GG-Verwaltung`, `GG-Client-Admins`.
+- `C:\Logs\gpo3.log`: `GPO-Benutzer-Bildschirmsperre`,
+  `GPO-Computer-SMB-Signatur`, `GPO-Computer-RDP-Zeitlimit` mit den
+  jeweiligen OU-Verknüpfungen.
+- `C:\Logs\gpo5.log`: `FGPP-IT-Admin` (16 Zeichen, 24 Verläufe, Sperre nach
+  fünf Versuchen) angelegt und der Gruppe `GG-IT-Admin` zugewiesen.
+- `C:\Logs\dc-test3.txt`: Domänenrolle 5, fünf Dienste `Running`, DNS- und
+  Freigabeprüfung; `dcdiag /q` meldet nur den bekannten `SystemLog`-Fehler.
+- `E:\Backup\systemstate-backup.log`: Sicherung mit
+  `wbadmin start systemstatebackup -backupTarget:E:` erfolgreich
+  (`Exit-Code 0`). `wbadmin get versions` meldet die Version
+  `12/17/2026-00:05` auf `E:`, „Can recover: Volume(s), File(s),
+  Application(s), System State“. Das Backup-Verzeichnis
+  `E:\Backup\WindowsImageBackup\DC01` enthält die Kataloge und eine
+  VHDX mit ~5,1 GB.
+
+**Wiederhergestellt:** Nach einem erfolglosen WinRE/DSRM-Versuch wurde das
+Administratorkennwort über einen offline getauschten `LogonUI.exe` im
+`SYSTEM`-Kontext zurückgesetzt und die Anmeldung real geprüft. Danach wurde
+`LogonUI.exe` aus der Basis-VDI wiederhergestellt und die temporäre
+`reset.cmd` gelöscht. Das Kennwort steht nicht im Repository.
+
+**Aufgeräumt:** Ein erfolgloser Versuch, einen temporären
+`ResetAdmin`-Dienst zu registrieren, hatte einen Schlüssel unter
+`ControlSet001\Services` hinterlassen. Der Schlüssel wurde offline aus der
+`SYSTEM`-Struktur entfernt; eine erneute Prüfung meldet ihn nicht mehr.
+
+**Offen:** Wiederherstellung der Sicherung und `gpresult /h` für ein
+Benutzerkonto. Beides wird hier nicht als Erfolg dargestellt.
 
 ## 9. Fehlersuche
 
@@ -142,6 +187,9 @@ Active Directory ist davon nicht betroffen; die vier Kerntests bestehen.
 | Server reagiert nach Neustart nicht | RAM, Festplattenplatz | mindestens 2 GB RAM, ausreichend Platz |
 | Zeitweite Fehler in `dcdiag` | Zeitsynchronisation | externen NTP konfigurieren |
 | `dcdiag` meldet `SystemLog`-Fehler | EventID 6008/41 im Systemprotokoll | Ursache ist ein hartes Ausschalten der VM, kein AD-Fehler; sauber herunterfahren |
+| OU-Suche meldet `ObjectNotFound` | `Get-ADOrganizationalUnit -Identity` mit DN | Suche auf `-Filter "DistinguishedName -eq '$dn'"` umstellen |
+| FGPP-Anlage schlägt fehl | ADSI `Put` bzw. ungültiger Parameter `-AppliesTo` | `New-ADFineGrainedPasswordPolicy` und `Set-ADFineGrainedPasswordPolicy -Add @{ 'msDS-PSOAppliesTo' = ... }` verwenden |
+| `wbadmin` Exit-Code -2 | Ziel war Ordner statt Volume-Root | `-backupTarget:E:` übergeben; `D:` ist bei eingehängter ISO das CD-ROM-Laufwerk |
 | SYSVOL nicht erreichbar | DFS-Replikation initialisiert noch | einige Minuten warten, Ereignisprotokoll prüfen |
 
 **Lehre aus der Umsetzung:** Die Warnung zur DNS-Delegation wirkt wie ein
@@ -169,15 +217,16 @@ Skript, keine Klartextkennwörter im Repository, wiederholbare Bereitstellung.
 |---|---|---|
 | Nur ein Domänencontroller | Totalausfall der Domänenanmeldung | zweiter DC mit DNS |
 | Domäne `corp.local` | Kollision mit mDNS möglich | Subdomäne einer eigenen Domain |
-| Keine OUs / GPOs | keine einheitlichen Richtlinien | Skripte vorhanden, Ausführung und `gpresult`-Nachweis fehlen |
+| GPO-Wirkung nicht geprüft | Richtlinien gesetzt, aber Wirkung auf Konten nicht belegt | `gpresult /h` für Beispielbenutzer ausführen |
 | Kein LAPS | lokale Administratorkennwörter statisch | LAPS einführen |
-| Keine Systemsicherung | Datenverlust bei Defekt | Sicherungsskript vorhanden, Lauf und Restore fehlen |
+| Restore nicht getestet | Sicherung vorhanden, Wiederherstellung ungeübt | DSRM-Restore der Systemstatus-Sicherung üben |
 | Kein Monitoring | Ausfall unbemerkt | Überwachung von NTDS, DNS, Netlogon |
 
 ## 12. Fazit und Reflexion
 
 Die Gesamtstruktur `corp.local` ist aufgebaut, der Server `DC01` arbeitet als
-Domänencontroller und DNS-Server.
+Domänencontroller und DNS-Server. OU-Struktur, Gruppenrichtlinien, FGPP und
+Systemstatussicherung wurden real ausgeführt und protokolliert.
 
 **Fachlich gelernt:**
 
@@ -193,8 +242,8 @@ Domänencontroller und DNS-Server.
 - Einrichtung und Nachweis sind zwei verschiedene Dinge.
 - Grenzen zu dokumentieren erhöht die Glaubwürdigkeit der Arbeit.
 
-**Verbesserungspotenzial:** zweiter DC, Ausführung der vorbereiteten OU-/GPO-
-und Backup-Skripte mit echtem Nachweis, LAPS, Monitoring, externe
+**Verbesserungspotenzial:** zweiter DC, Restore-Test der Systemstatussicherung,
+`gpresult`-Nachweis für Benutzer, LAPS, Monitoring, externe
 Zeitsynchronisation.
 
 ## 13. Quellen

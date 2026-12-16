@@ -59,7 +59,7 @@ function New-OuIfMissing {
     )
 
     $dn = "OU=$Name,$ParentDn"
-    $existing = Get-ADOrganizationalUnit -Identity $dn -ErrorAction SilentlyContinue
+    $existing = Get-ADOrganizationalUnit -Filter "DistinguishedName -eq '$dn'" -ErrorAction SilentlyContinue
     if ($existing) {
         Write-Step "vorhanden: $dn"
         return $dn
