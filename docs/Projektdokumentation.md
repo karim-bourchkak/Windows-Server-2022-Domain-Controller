@@ -240,9 +240,7 @@ Systemstatussicherung wurden real ausgeführt und protokolliert.
 - Einrichtung und Nachweis sind zwei verschiedene Dinge.
 - Grenzen zu dokumentieren erhöht die Glaubwürdigkeit der Arbeit.
 
-**Verbesserungspotenzial:** zweiter DC, Restore-Test der Systemstatussicherung,
-`gpresult`-HTML-Report, Restore-Test, LAPS, Monitoring, externe
-Zeitsynchronisation.
+**Verbesserungspotenzial:** zweiter DC, Restore-Test der Systemstatussicherung, sauberer HTML-Export für `gpresult /h` (Text-RSoP liegt vor), LAPS, Monitoring, externe Zeitsynchronisation.
 
 ## 13. Quellen
 

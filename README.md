@@ -466,8 +466,7 @@ wurde nicht als Fehler fehlinterpretiert.
   belegen einen gesunden Domänencontroller.
 - Grenzen offen zu benennen ist Teil der Dokumentation, nicht ihr Gegenteil.
 
-**Verbesserungspotenzial:** zweiter DC, Restore-Test, `gpresult`-Nachweis,
-LAPS, Monitoring.
+**Verbesserungspotenzial:** zweiter DC, Restore-Test der Systemstatussicherung, sauberer HTML-Export für `gpresult /h` (Text-RSoP liegt vor), LAPS, Monitoring.
 
 ---
 
