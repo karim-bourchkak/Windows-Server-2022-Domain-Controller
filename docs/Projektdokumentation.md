@@ -111,8 +111,7 @@ mit `-Identity` statt `-Filter`, `Get-ADObject` statt
 sowie `wbadmin -backupTarget` mit einem Ordner statt dem Volume-Root `E:`.
 Die FGPP wurde nach zwei weiteren Korrekturen (`-Filter` beim Lesen,
 `msDS-PSOAppliesTo` per `Set-ADFineGrainedPasswordPolicy`) erfolgreich angelegt.
-Ein Restore-Test sowie ein `gpresult`-Nachweis stehen aus und werden nicht
-behauptet.
+Ein Restore-Test steht aus. Der GPO-Wirkungsnachweis wurde als `gpresult /scope user /v`-Textreport erbracht (`docs/evidence/gpresult-testgp.txt`); der HTML-Parameter `/h` war im ausgeführten Aufruf fehlerhaft.
 
 ## 8. Testprotokoll
 
@@ -174,8 +173,7 @@ Administratorkennwort über einen offline getauschten `LogonUI.exe` im
 `ControlSet001\Services` hinterlassen. Der Schlüssel wurde offline aus der
 `SYSTEM`-Struktur entfernt; eine erneute Prüfung meldet ihn nicht mehr.
 
-**Offen:** Wiederherstellung der Sicherung und `gpresult /h` für ein
-Benutzerkonto. Beides wird hier nicht als Erfolg dargestellt.
+**Offen:** Wiederherstellung der Sicherung (Restore). `gpresult`-Wirkungsnachweis liegt als Textreport vor (`docs/evidence/gpresult-testgp.txt`, 17.12.2026: `GPO-Benutzer-Bildschirmsperre` angewendet, `ScreenSaverIsSecure=1`, `ScreenSaveTimeOut=900`). HTML-`/h`-Report bleibt offen (Parameterfehler im Aufruf).
 
 ## 9. Fehlersuche
 
@@ -217,7 +215,7 @@ Skript, keine Klartextkennwörter im Repository, wiederholbare Bereitstellung.
 |---|---|---|
 | Nur ein Domänencontroller | Totalausfall der Domänenanmeldung | zweiter DC mit DNS |
 | Domäne `corp.local` | Kollision mit mDNS möglich | Subdomäne einer eigenen Domain |
-| GPO-Wirkung nicht geprüft | Richtlinien gesetzt, aber Wirkung auf Konten nicht belegt | `gpresult /h` für Beispielbenutzer ausführen |
+| HTML-Report für GPO-Wirkung fehlt | Text-RSoP liegt vor, aber `gpresult /h` lieferte Parameterfehler | HTML-Export sauber wiederholen |
 | Kein LAPS | lokale Administratorkennwörter statisch | LAPS einführen |
 | Restore nicht getestet | Sicherung vorhanden, Wiederherstellung ungeübt | DSRM-Restore der Systemstatus-Sicherung üben |
 | Kein Monitoring | Ausfall unbemerkt | Überwachung von NTDS, DNS, Netlogon |
@@ -243,7 +241,7 @@ Systemstatussicherung wurden real ausgeführt und protokolliert.
 - Grenzen zu dokumentieren erhöht die Glaubwürdigkeit der Arbeit.
 
 **Verbesserungspotenzial:** zweiter DC, Restore-Test der Systemstatussicherung,
-`gpresult`-Nachweis für Benutzer, LAPS, Monitoring, externe
+`gpresult`-HTML-Report, Restore-Test, LAPS, Monitoring, externe
 Zeitsynchronisation.
 
 ## 13. Quellen

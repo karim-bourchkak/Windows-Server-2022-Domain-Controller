@@ -263,7 +263,7 @@ zusammengefasst.
 | Skript | Zweck | Nachweis |
 |---|---|---|
 | [`scripts/New-OrganisationStructure.ps1`](scripts/New-OrganisationStructure.ps1) | OU-Baum `Corp` mit Benutzer-, Computer-, Gruppen- und Servicekonten-OUs, vier Sicherheitsgruppen | `C:\Logs\ou3.log` |
-| [`scripts/New-SecurityPolicies.ps1`](scripts/New-SecurityPolicies.ps1) | GPOs für Bildschirmsperre (15 min), SMB-Signatur und RDP-Leerlaufzeitlimit; FGPP für `GG-IT-Admin` | `C:\Logs\gpo3.log`, `C:\Logs\gpo5.log` |
+| [`scripts/New-SecurityPolicies.ps1`](scripts/New-SecurityPolicies.ps1) | GPOs für Bildschirmsperre (15 min), SMB-Signatur und RDP-Leerlaufzeitlimit; FGPP für `GG-IT-Admin` | `C:\Logs\gpo3.log`, `C:\Logs\gpo5.log`, `docs/evidence/gpresult-testgp.txt` |
 | [`scripts/Backup-SystemState.ps1`](scripts/Backup-SystemState.ps1) | Systemstatussicherung per `wbadmin` auf `E:\Backup` | `E:\Backup\systemstate-backup.log`, `E:\Backup\WindowsImageBackup\DC01` |
 
 ```powershell
@@ -277,8 +277,9 @@ zusammengefasst.
 .\Backup-SystemState.ps1 -BackupTarget E:\Backup
 ```
 
-**Weiter offen:** `gpresult /h` für ein Benutzerkonto und ein Restore-Test der
-Systemstatussicherung. Beides ist nicht durchgeführt und wird nicht behauptet.
+**GPRESULT-Nachweis (17.12.2026):** Für das Testkonto `CORP\testgp` (`OU=Benutzer,OU=Corp`) wurde ein reales RSoP-Logging per `gpresult /user corp\testgp /scope user /v` erzeugt ([`docs/evidence/gpresult-testgp.txt`](docs/evidence/gpresult-testgp.txt)). Der Bericht zeigt `GPO-Benutzer-Bildschirmsperre` als angewendetes Benutzer-GPO sowie die Registry-Werte `ScreenSaverIsSecure=1` und `ScreenSaveTimeOut=900` (15 Minuten). Das Testkonto wurde danach entfernt.
+
+**Weiter offen:** `gpresult /h` als HTML-Report (der Kommandozeilenaufruf mit `/h` lieferte "The parameter is incorrect"; der Textreport wurde erzeugt) und ein Restore-Test der Systemstatussicherung. Der Restore wurde nicht durchgeführt und wird nicht behauptet.
 
 ---
 
@@ -415,7 +416,7 @@ Push. Der Lauf für Bereitstellung und Prüfskript war erfolgreich (Lauf
 | Nur ein DC | kein Ausfallschutz, alle FSMO-Rollen auf einem Server |
 | Domäne `corp.local` | `.local` kollidiert mit mDNS (Bonjour/Avahi) und ist für Produktion nicht empfehlenswert |
 | Keine DNS-Delegation | Namensauflösung nur innerhalb der Domäne |
-| GPO-Wirkung ungeprüft | GPOs und FGPP sind angelegt; `gpresult /h` für ein Konto fehlt |
+| GPO-Wirkung nur als Text-RSoP belegt | `gpresult /scope user /v` zeigt angewendetes Benutzer-GPO; HTML-`/h`-Aufruf war parameterfehlerhaft |
 | Keine getestete Wiederherstellung | Sicherung erstellt, Restore nicht geübt |
 | Kein Monitoring | Ausfall wird nicht automatisch erkannt |
 | Kein LAPS / Tiering | FGPP ist umgesetzt, lokale Admin-Kennwörter bleiben statisch |
@@ -434,7 +435,7 @@ Push. Der Lauf für Bereitstellung und Prüfskript war erfolgreich (Lauf
 | Maßnahme | Nutzen |
 |---|---|
 | Zweiter DC + DNS | Ausfallsicherheit, Replikation |
-| `gpresult /h` für Beispielbenutzer | nachweisbare Wirkung der GPOs auf ein Konto |
+| HTML-`gpresult /h` / RSoP-HTML sauber erzeugen | zusätzlicher Report-Nachweis (Textreport liegt bereits vor) |
 | LAPS | lokale Administratorkennwörter zufällig und verwaltet |
 | Restore-Test der Systemstatussicherung | Wiederherstellung nach Datenverlust nachweisen |
 | Zeitsynchronisation auf externen NTP | korrekte Kerberos-Tickets |
